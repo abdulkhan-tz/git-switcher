@@ -151,6 +151,18 @@ describe('promotion run', () => {
     expect(statuses(r)).toEqual(['merged', 'open', 'pending']);
   });
 
+  it('a tick racing a resume joins the advance in flight instead of creating a second PR', async () => {
+    const { worker, github } = await setup(base);
+    github.failNext.createPr = 'gh pr create failed: HTTP 502';
+    const p = await worker.startPromotion('api');
+    const slow = github.createPr.bind(github);
+    github.createPr = async (...a) => (await new Promise((r) => setTimeout(r, 50)), slow(...a));
+    const resumed = worker.resumePromotion(p.id);
+    await worker.tick();
+    await resumed;
+    expect(github.prs).toHaveLength(1);
+  });
+
   it('refuses a second running promotion for the same repo', async () => {
     const { worker } = await setup(base);
     await worker.startPromotion('api');

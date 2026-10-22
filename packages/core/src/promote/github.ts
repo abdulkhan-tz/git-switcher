@@ -19,10 +19,15 @@ export interface GitHubClient {
 
 export class GhError extends Error {}
 
+/** A `gh` call that outlives this is killed, so one stuck network call cannot wedge every promotion check. */
+const GH_TIMEOUT_MS = 60_000;
+
 function gh(args: string[], cwd?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile('gh', args, { cwd, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1' } }, (error, stdout, stderr) => {
+    const opts = { cwd, maxBuffer: 32 * 1024 * 1024, timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL' as const, env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1' } };
+    execFile('gh', args, opts, (error, stdout, stderr) => {
       if (error) {
+        if ((error as { killed?: boolean }).killed) return reject(new GhError(`gh ${args.slice(0, 2).join(' ')} timed out after ${GH_TIMEOUT_MS / 1000}s`));
         const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
         reject(new GhError(missing ? 'GitHub CLI `gh` is not installed or not on PATH' : `gh ${args.slice(0, 2).join(' ')} failed: ${(String(stderr) || error.message).trim()}`));
       } else resolve(String(stdout));

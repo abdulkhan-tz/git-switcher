@@ -68,6 +68,7 @@ export class PromotionWorker {
   private readonly now: () => Date;
   private timer: NodeJS.Timeout | undefined;
   private ticking: Promise<void> | undefined;
+  private advancing = new Map<string, Promise<Promotion>>();
   private owner = false;
   private nextCheckAt: string | null = null;
   private lastCheckAt: string | null = null;
@@ -231,7 +232,16 @@ export class PromotionWorker {
     };
   }
 
-  private async advanceAndSave(p: Promotion): Promise<Promotion> {
+  /** One advance per promotion at a time: a second caller (tick vs. start/resume) joins it, so the same PR is never created twice. */
+  private advanceAndSave(p: Promotion): Promise<Promotion> {
+    const running = this.advancing.get(p.id);
+    if (running) return running;
+    const run = this.doAdvanceAndSave(p).finally(() => this.advancing.delete(p.id));
+    this.advancing.set(p.id, run);
+    return run;
+  }
+
+  private async doAdvanceAndSave(p: Promotion): Promise<Promotion> {
     const next = await advance(p, this.github, this.emit, this.now);
     // A stop (or delete) written by another process while we were talking to GitHub wins.
     const latest = this.store.get(p.id);
