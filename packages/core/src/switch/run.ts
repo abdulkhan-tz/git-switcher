@@ -314,6 +314,15 @@ export async function switchBranch(
       throw new StepFailure('fetch', `remote "${remote}" not found (have: ${remotes.join(', ')})`);
     }
 
+    // Nothing to pull: leave the work tree (and any uncommitted changes) untouched
+    if (opts.onlyIfNeeded && from === branch && hasRemote) {
+      const behind = await git(repo, ['rev-list', '--count', 'HEAD..@{upstream}']).catch(() => null);
+      if (behind === '0') {
+        for (const step of ['resolve', 'worktree', 'refs', 'stash', 'checkout', 'pull', 'pop'] as const) emit(step, 'skip', 'already up to date');
+        return await finish({ outcome: 'switched' });
+      }
+    }
+
     // 3. Resolve
     emit('resolve', 'start');
     await validateBranchName(repo, branch);

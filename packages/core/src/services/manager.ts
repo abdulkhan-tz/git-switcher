@@ -217,7 +217,7 @@ export class ServiceManager {
   async switchBranch(
     name: string,
     branch: string,
-    opts: { restart?: boolean; onStep?: (e: StepEvent) => void; on?: (e: ServiceEvent) => void } = {},
+    opts: { restart?: boolean; onlyIfNeeded?: boolean; onStep?: (e: StepEvent) => void; on?: (e: ServiceEvent) => void } = {},
   ): Promise<{ result: RunResult; restarted: boolean }> {
     const def = this.store.get(name);
     const git = await serviceGit(def.cwd);
@@ -229,7 +229,7 @@ export class ServiceManager {
     if (wasRunning && opts.restart !== false) {
       await this.down([name], (e) => (e.type === 'stopped' && stopped.push(e.name), on(e)), { external: true });
     }
-    const result = await switchBranch(git.root, branch, {}, async () => false, opts.onStep);
+    const result = await switchBranch(git.root, branch, { onlyIfNeeded: opts.onlyIfNeeded }, async () => false, opts.onStep);
     if (result.outcome === 'failed') return { result, restarted: false };
     if (stopped.length && (result.outcome === 'switched' || result.outcome === 'cancelled')) {
       const wanted = new Set(stopped);

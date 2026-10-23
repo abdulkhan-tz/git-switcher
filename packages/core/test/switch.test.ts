@@ -59,6 +59,22 @@ describe('switchBranch', () => {
     expect(fx.read(fx.work, 'mine.txt')).toBe('wip');
   });
 
+  it('onlyIfNeeded: up to date leaves a dirty tree alone, behind still pulls', async () => {
+    const fx = makeFixture();
+    fx.write(fx.work, 'mine.txt', 'wip');
+    const idle = await switchBranch(fx.work, 'main', { onlyIfNeeded: true }, scripted());
+    expect(idle.outcome).toBe('switched');
+    expect(idle.stashMessage).toBeUndefined();
+    expect(idle.events.find((e) => e.step === 'stash')?.status).toBe('skip');
+    expect(fx.read(fx.work, 'mine.txt')).toBe('wip');
+    fx.commit(fx.other, 'shared.txt', 'upstream\n');
+    sh(fx.other, 'push', '-q');
+    const behind = await switchBranch(fx.work, 'main', { onlyIfNeeded: true }, scripted());
+    expect(behind.outcome).toBe('switched');
+    expect(fx.read(fx.work, 'shared.txt')).toBe('upstream\n');
+    expect(fx.read(fx.work, 'mine.txt')).toBe('wip');
+  });
+
   it('branch not found: creates from the configured base when confirmed, without an upstream', async () => {
     const fx = makeFixture();
     const prompt = scripted(true);

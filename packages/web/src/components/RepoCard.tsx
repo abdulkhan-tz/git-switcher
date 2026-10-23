@@ -56,17 +56,33 @@ export function RepoCard({ repo, selected, busy, services, onToggle, onSwitch, o
       /* not remembered, still works */
     }
   };
+  // ...and optionally only when the fetch shows the branch is behind; otherwise the folder is left as it is
+  const [onlyIfNeeded, setOnlyIfNeeded] = useState(() => {
+    try {
+      return localStorage.getItem('tidy.syncOnlyIfNeeded') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleOnlyIfNeeded = (v: boolean) => {
+    setOnlyIfNeeded(v);
+    try {
+      localStorage.setItem('tidy.syncOnlyIfNeeded', v ? '1' : '0');
+    } catch {
+      /* not remembered, still works */
+    }
+  };
   const branch = repo.state?.branch ?? null;
   const willSync = sync && !!branch;
   const restartApp = async () => {
     const dirty = (repo.state?.uncommitted ?? 0) + (repo.state?.untracked ?? 0);
     const what = willSync
-      ? `Pull the latest ${branch} into ${repo.path}${dirty ? ` (your ${dirty} uncommitted file${dirty === 1 ? '' : 's'} are stashed and put back)` : ''}, then restart ${svcNames.join(', ')}?`
+      ? `Pull the latest ${branch} into ${repo.path}${onlyIfNeeded ? ' if it is behind' : ''}${dirty ? ` (your ${dirty} uncommitted file${dirty === 1 ? '' : 's'} are stashed and put back)` : ''}, then restart ${svcNames.join(', ')}?`
       : `Restart ${svcNames.join(', ')}? It is stopped (with anything that needs it) and started again from ${repo.path}.`;
     if (!confirm(what)) return;
     try {
       // the service switch stops the service, syncs the folder and starts it again, in that order
-      if (willSync) await api.switchServiceBranch(svcNames[0]!, branch!, true);
+      if (willSync) await api.switchServiceBranch(svcNames[0]!, branch!, true, onlyIfNeeded);
       else await api.servicesRestart(svcNames);
       toast(willSync ? `Syncing and restarting ${svcNames.join(', ')}…` : `Restarting ${svcNames.join(', ')}…`);
       onChanged();
@@ -173,6 +189,11 @@ export function RepoCard({ repo, selected, busy, services, onToggle, onSwitch, o
               <label className="sync-check small" title={branch ? `Pull the latest ${branch} before restarting` : 'Detached HEAD: nothing to sync'}>
                 <input type="checkbox" checked={sync && !!branch} disabled={!branch || svcBusy} onChange={(e) => toggleSync(e.target.checked)} /> Sync
               </label>
+              {sync && !!branch && (
+                <label className="sync-check small" title="Skip the stash and pull when the branch is already up to date with its remote">
+                  <input type="checkbox" checked={onlyIfNeeded} disabled={svcBusy} onChange={(e) => toggleOnlyIfNeeded(e.target.checked)} /> only if behind
+                </label>
+              )}
             </>
           )}
           {others > 0 && (

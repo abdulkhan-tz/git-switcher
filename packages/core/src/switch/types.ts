@@ -8,6 +8,8 @@ export interface SwitchOptions {
   remote?: string;
   /** Start point offered when the branch does not exist anywhere. Default: the remote's HEAD branch. */
   base?: string;
+  /** Re-syncing the branch already checked out: when it is not behind its upstream after the fetch, stop there and leave the work tree alone (no stash, no pull). */
+  onlyIfNeeded?: boolean;
   /** Fixed run id (tests); otherwise random. */
   runId?: string;
   now?: () => Date;

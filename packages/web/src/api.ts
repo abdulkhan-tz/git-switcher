@@ -94,7 +94,8 @@ export const api = {
   renameServiceGroup: (name: string, to: string) => call<ServiceGroup>('POST', `/services/groups/${enc(name)}`, { to }),
   dismissServiceError: (name: string) => call<{ ok: true }>('DELETE', `/services/${enc(name)}/error`),
   serviceBranches: (name: string) => call<{ current: string | null; branches: string[] }>('GET', `/services/${enc(name)}/branches`),
-  switchServiceBranch: (name: string, branch: string, restart = true) => call<{ ok: true }>('POST', `/services/${enc(name)}/switch`, { branch, restart }),
+  switchServiceBranch: (name: string, branch: string, restart = true, onlyIfNeeded = false) =>
+    call<{ ok: true }>('POST', `/services/${enc(name)}/switch`, { branch, restart, onlyIfNeeded }),
   serviceGit: (name: string) => call<ServiceGitView>('GET', `/services/${enc(name)}/git`),
   serviceLog: (name: string, offset?: number) => call<{ text: string; offset: number; reset: boolean }>('GET', `/services/${enc(name)}/logs${offset === undefined ? '' : `?offset=${offset}`}`),
   clearServiceLog: (name: string) => call<{ ok: true }>('DELETE', `/services/${enc(name)}/logs`),

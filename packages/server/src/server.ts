@@ -262,7 +262,7 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
         if (serviceJobs.get(id) && !serviceJobs.get(id)!.error) throw new HttpError(409, `${id} is already ${serviceJobs.get(id)!.action}`);
         serviceJobs.set(id, { action: 'switching' });
         void services
-          .switchBranch(id, branch, { restart: b.restart !== false })
+          .switchBranch(id, branch, { restart: b.restart !== false, onlyIfNeeded: b.onlyIfNeeded === true })
           .then(({ result }) => {
             history.append(result);
             if (result.outcome === 'switched') serviceJobs.delete(id);
