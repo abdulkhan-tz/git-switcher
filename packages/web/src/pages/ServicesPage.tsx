@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, type ServiceGitView, type ServiceView } from '../api';
 import { badge, useServices } from '../components/useServices';
 import { Skeleton } from '../components/Skeleton';
+import { GroupFilter, applyFilter, useGroupFilter } from '../components/GroupFilter';
 
 type Tab = 'logs' | 'git' | 'config';
 
@@ -277,7 +278,10 @@ function GitView({ name }: { name: string }) {
 }
 
 export function ServicesPage() {
-  const { rows, error, setError, refresh, act } = useServices();
+  const { rows: allRows, error, setError, refresh, act } = useServices();
+  const [filter, setFilter] = useGroupFilter('services');
+  const filterOptions = [...new Set((allRows ?? []).flatMap((r) => r.groups))].map((g) => ({ name: g, keys: (allRows ?? []).filter((r) => r.groups.includes(g)).map((r) => r.name) }));
+  const rows = allRows ? applyFilter(allRows, (r) => r.name, filterOptions, filter) : allRows;
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('logs');
 
@@ -391,9 +395,10 @@ export function ServicesPage() {
         <h2>Services</h2>
         <span className="spacer" />
         <button className="ghost small" onClick={() => void refresh(true)}>Refresh</button>
-        <button className="small" disabled={busy || !anyDown} onClick={() => act(() => api.servicesUp([]), 'Starting everything that is down…')}>Start all down</button>
-        <button className="ghost small" disabled={busy || !anyManaged} onClick={() => act(() => api.servicesDown([]), 'Stopping everything tidy started…')}>Stop all</button>
+        <button className="small" disabled={busy || !anyDown} onClick={() => act(() => api.servicesUp(filter && rows.length ? rows.filter((r) => r.state === 'down').map((r) => r.name) : []), 'Starting everything shown that is down…')}>Start all down</button>
+        <button className="ghost small" disabled={busy || !anyManaged} onClick={() => act(() => api.servicesDown(filter && rows.length ? rows.filter((r) => r.state === 'up' || r.state === 'starting').map((r) => r.name) : []), 'Stopping everything shown that tidy started…')}>Stop all</button>
       </div>
+      <GroupFilter options={filterOptions} value={filter} onChange={setFilter} total={allRows?.length ?? 0} />
       <table className="history">
         <thead>
           <tr>

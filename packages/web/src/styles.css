@@ -340,3 +340,4 @@ select {
 @keyframes alert-pop { from { transform: translateY(-6px); opacity: 0; } }
 .git-cell .link { align-self: flex-start; text-align: left; }
 .sync-check { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.groups .ghost.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }

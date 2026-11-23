@@ -6,6 +6,7 @@ import { AddRepo } from '../components/AddRepo';
 import { RepoCard } from '../components/RepoCard';
 import { RunPanel } from '../components/RunPanel';
 import { SwitchBar } from '../components/SwitchBar';
+import { GroupFilter, applyFilter, useGroupFilter } from '../components/GroupFilter';
 
 export function ReposPage() {
   const [repos, setRepos] = useState<RepoView[] | null>(null);
@@ -14,6 +15,7 @@ export function ReposPage() {
   const [run, setRun] = useState<{ runId: string; branch: string; repoIds: string[]; done: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [services, setServices] = useState<ServiceView[]>([]);
+  const [filter, setFilter] = useGroupFilter('repos');
 
   const refresh = useCallback(async () => {
     try {
@@ -118,6 +120,7 @@ export function ReposPage() {
         <button className="ghost" onClick={() => void refresh()}>Refresh</button>
         <AddRepo onAdded={() => void refresh()} onError={setError} />
       </div>
+      <GroupFilter options={groups.map((g) => ({ name: g.name, keys: g.repoIds }))} value={filter} onChange={setFilter} total={repos?.length ?? 0} />
 
       {repos === null ? (
         <Skeleton rows={4} />
@@ -128,7 +131,7 @@ export function ReposPage() {
         </div>
       ) : (
         <div className="rows">
-          {repos.map((r) => (
+          {applyFilter(repos, (r) => r.id, groups.map((g) => ({ name: g.name, keys: g.repoIds })), filter).map((r) => (
             <RepoCard
               key={r.id + (r.base ?? '')}
               repo={r}

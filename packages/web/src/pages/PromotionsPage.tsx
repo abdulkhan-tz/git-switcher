@@ -1,8 +1,9 @@
 import { Skeleton } from '../components/Skeleton';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { PromotionStep } from '@tidy/core';
+import type { Group, PromotionStep } from '@tidy/core';
 import { api, type Promotion, type PromotionsView, type RepoView } from '../api';
 import { CheckTimer } from '../components/CheckTimer';
+import { GroupFilter, applyFilter, useGroupFilter } from '../components/GroupFilter';
 
 const REFRESH_MS = 5000;
 /** Re-read shortly after a scheduled check so its results show up without waiting a full refresh. */
@@ -36,6 +37,7 @@ function StepChain({ steps }: { steps: PromotionStep[] }) {
 export function PromotionsPage() {
   const [data, setData] = useState<PromotionsView | null>(null);
   const [repos, setRepos] = useState<RepoView[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [from, setFrom] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +45,10 @@ export function PromotionsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [p, r] = await Promise.all([api.promotions(), api.repos()]);
+      const [p, r, g] = await Promise.all([api.promotions(), api.repos(), api.groups()]);
       setData(p);
       setRepos(r);
+      setGroups(g);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -65,7 +68,12 @@ export function PromotionsPage() {
     return () => clearTimeout(t);
   }, [nextCheckAt, refresh]);
 
-  const withPipeline = repos.filter((r) => r.pipeline);
+  const [filter, setFilter] = useGroupFilter('promotions');
+  const options = groups.map((g) => ({ name: g.name, keys: g.repoIds }));
+  const allWithPipeline = repos.filter((r) => r.pipeline);
+  const withPipeline = applyFilter(allWithPipeline, (r) => r.id, options, filter);
+  const visibleIds = new Set(withPipeline.map((r) => r.id));
+  const selectedVisible = withPipeline.filter((r) => selected.has(r.id)).length;
   const running = new Set((data?.promotions ?? []).filter((p) => p.status === 'running').map((p) => p.repoId));
   const stagesOfSelected = [...new Set(withPipeline.filter((r) => selected.has(r.id)).flatMap((r) => r.pipeline!.stages.slice(0, -1)))];
 
@@ -85,7 +93,7 @@ export function PromotionsPage() {
   const start = (e: FormEvent) => {
     e.preventDefault();
     void act(async () => {
-      const r = await api.startPromotions([...selected], from || undefined);
+      const r = await api.startPromotions([...selected].filter((id) => visibleIds.has(id)), from || undefined);
       if (r.errors.length) setError(r.errors.map((x) => `${x.repo}: ${x.error}`).join('; '));
       setSelected(new Set());
     });
@@ -122,10 +130,11 @@ export function PromotionsPage() {
               <option key={s} value={s}>from {s}</option>
             ))}
           </select>
-          <button type="submit" className="primary" disabled={selected.size === 0 || busy}>
-            Promote {selected.size || ''}
+          <button type="submit" className="primary" disabled={selectedVisible === 0 || busy}>
+            Promote {selectedVisible || ''}
           </button>
         </form>
+        <GroupFilter options={options.filter((o) => o.keys.some((k) => allWithPipeline.some((r) => r.id === k)))} value={filter} onChange={setFilter} total={allWithPipeline.length} />
         {data && <CheckTimer worker={data.worker} onChanged={() => void refresh()} onError={setError} />}
       </section>
 
@@ -153,7 +162,7 @@ export function PromotionsPage() {
         </div>
       ) : (
         <div className="promotions">
-          {data.promotions.map((p) => (
+          {data.promotions.filter((p) => !options.some((o) => o.name === filter) || options.find((o) => o.name === filter)!.keys.includes(p.repoId)).map((p) => (
             <article key={p.id} className={`card promotion ${p.status}`}>
               <header className="row">
                 <span className="repo-name">{p.repoName}</span>
