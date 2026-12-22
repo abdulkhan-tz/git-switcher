@@ -20,6 +20,12 @@ function GridCell({ cell, stage, repoName, busy, onSync }: { cell: Cell; stage: 
       return cell.label ? <span className="muted small">{cell.label}</span> : null;
     case 'loading':
       return <span className="skeleton pg-skel" aria-label="Comparing" />;
+    case 'unknown':
+      return (
+        <span className="muted" title={`Not compared: GitHub checks are off. Switch "Check promotions" on to compare ${stage} with ${cell.to}.`}>
+          ·
+        </span>
+      );
     case 'error':
       return (
         <span className="badge danger" title={cell.error}>

@@ -88,6 +88,12 @@ describe('buildGrid', () => {
     expect(buildGrid([api], [], []).rows[0]!.keepInSync).toBe(false);
   });
 
+  it('while checks are off, uncompared cells are unknown rather than loading; compared ones keep their numbers', () => {
+    const g = buildGrid([api], [], [], true);
+    expect(kinds(g, 'api')).toEqual(['syncable', 'synced', 'unknown', 'end']);
+    expect(g.syncable).toEqual([['api'], [], [], []]);
+  });
+
   it('no rows: no columns', () => {
     expect(buildGrid([], [], [])).toEqual({ columns: [], rows: [], syncable: [] });
   });

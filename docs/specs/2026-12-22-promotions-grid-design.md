@@ -48,6 +48,7 @@ The cell in stage column **S** for a repo describes the step **S → next stage*
 | n commits waiting, repo has a running promotion on another step | `#n` | Sync disabled, tooltip "already promoting" |
 | comparison failed | `?` with the error as tooltip | none |
 | not compared yet | skeleton | none |
+| not compared and checks are off | muted `·` with a tooltip saying checks are off | none |
 
 "Allowed" therefore means: commits are waiting **and** the repo has no running promotion (the
 existing one-running-promotion-per-repo rule).
