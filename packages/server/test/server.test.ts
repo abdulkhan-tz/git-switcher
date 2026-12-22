@@ -199,6 +199,11 @@ describe('promotions API', () => {
     expect(started.status).toBe(201);
     expect(started.body.started[0].steps.map((s: any) => `${s.from}→${s.to}`)).toEqual(['develop→qa']);
 
+    expect((await call('PUT', `/api/repos/${repo.id}/keep-in-sync`, { on: 'yes' })).status).toBe(400);
+    expect((await call('PUT', `/api/repos/${repo.id}/keep-in-sync`, { on: true })).body.pipeline.keepInSync).toBe(true);
+    expect((await call('GET', '/api/promotions/matrix')).body.rows[0].keepInSync).toBe(true);
+    expect((await call('PUT', `/api/repos/${repo.id}/keep-in-sync`, { on: false })).body.pipeline.keepInSync).toBeUndefined();
+
     await call('PUT', '/api/settings', { promotionChecksEnabled: false });
     const off = await call('POST', '/api/promotions/matrix/refresh');
     expect(off.status).toBe(400);

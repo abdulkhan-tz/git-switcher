@@ -6,6 +6,7 @@ interface Props {
   /** Open (or reuse) the PR for the step out of `from`, for one repo. */
   onSync(repoId: string, from: string): void;
   onSyncAll(column: number): void;
+  onKeepInSync(repoId: string, on: boolean): void;
 }
 
 /** Reverse drift is tooltip-only: merged promotion PRs leave merge commits downstream, so it is rarely zero. */
@@ -58,7 +59,7 @@ function GridCell({ cell, stage, repoName, busy, onSync }: { cell: Cell; stage: 
 }
 
 /** Repos down, environments across: commits waiting in each, with a Sync where one is allowed. */
-export function PromotionGrid({ grid, busy, onSync, onSyncAll }: Props) {
+export function PromotionGrid({ grid, busy, onSync, onSyncAll, onKeepInSync }: Props) {
   return (
     <div className="pg-wrap">
       <table className="pg">
@@ -66,6 +67,9 @@ export function PromotionGrid({ grid, busy, onSync, onSyncAll }: Props) {
           <tr>
             <th scope="col">Type</th>
             <th scope="col">Repo</th>
+            <th scope="col" title="Tidy opens the PR by itself whenever commits are waiting, for every step except the last. You still merge.">
+              Keep in sync
+            </th>
             {grid.columns.map((col, i) => (
               <th scope="col" key={col.stage ?? '(end)'} title={col.stage ?? undefined}>
                 <code>{col.label}</code>
@@ -83,6 +87,12 @@ export function PromotionGrid({ grid, busy, onSync, onSyncAll }: Props) {
             <tr key={r.repoId}>
               <td className="muted">{r.type}</td>
               <th scope="row" className="repo-name">{r.repoName}</th>
+              <td>
+                <label className="pg-keep">
+                  <input type="checkbox" checked={r.keepInSync} disabled={busy} onChange={(e) => onKeepInSync(r.repoId, e.target.checked)} aria-label={`Keep ${r.repoName} in sync`} />
+                  {r.keepInSync && <span className="badge info">auto</span>}
+                </label>
+              </td>
               {r.cells.map((cell, i) => (
                 <td key={grid.columns[i]!.stage ?? '(end)'} className={`pg-cell ${cell.kind}`}>
                   <span className="pg-cell-in">

@@ -4,7 +4,7 @@ import { ago, buildGrid } from '../src/grid.js';
 
 const STAGES = ['dev', 'qa', 'stage', 'prod'];
 const step = (from: string, to: string, ahead: number | null, extra: Partial<MatrixStep> = {}): MatrixStep => ({ from, to, ahead, behind: ahead === null ? null : 0, checkedAt: 't', ...extra });
-const row = (repoId: string, steps: MatrixStep[], stages = STAGES): MatrixRow => ({ repoId, repoName: repoId, stages, steps });
+const row = (repoId: string, steps: MatrixStep[], stages = STAGES): MatrixRow => ({ repoId, repoName: repoId, stages, keepInSync: false, steps });
 const promo = (repoId: string, steps: Partial<PromotionStep>[], status: Promotion['status'] = 'running'): Promotion => ({
   id: 'p1', repoId, repoName: repoId, repoPath: '/x', status, createdAt: 't', updatedAt: 't',
   steps: steps.map((s) => ({ from: 'dev', to: 'qa', status: 'pending', autoMerge: false, updatedAt: 't', ...s })),
@@ -73,6 +73,11 @@ describe('buildGrid', () => {
     const groups = [{ name: 'all', repoIds: ['zeta', 'alpha', 'beta'] }, { name: 'AO', repoIds: ['zeta', 'alpha'] }, { name: 'FE', repoIds: ['beta'] }];
     const g = buildGrid(rows, [], groups);
     expect(g.rows.map((r) => [r.type, r.repoId])).toEqual([['AO', 'alpha'], ['AO', 'zeta'], ['FE', 'beta'], ['', 'loose']]);
+  });
+
+  it('carries the keep-in-sync flag onto the row', () => {
+    expect(buildGrid([{ ...api, keepInSync: true }], [], []).rows[0]!.keepInSync).toBe(true);
+    expect(buildGrid([api], [], []).rows[0]!.keepInSync).toBe(false);
   });
 
   it('no rows: no columns', () => {

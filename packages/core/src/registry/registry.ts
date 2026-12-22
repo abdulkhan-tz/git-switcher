@@ -98,8 +98,22 @@ export class Registry {
       const autoMerge = (pipeline.autoMerge ?? []).map((k) => k.trim()).filter(Boolean);
       const bad = autoMerge.filter((k) => !valid.has(k));
       if (bad.length) throw new RegistryError(`auto-merge step(s) not in the pipeline: ${bad.join(', ')}`);
-      entry.pipeline = autoMerge.length ? { stages, autoMerge } : { stages };
+      // Editing stages must not silently switch keep-in-sync off.
+      const keepInSync = pipeline.keepInSync ?? entry.pipeline?.keepInSync;
+      entry.pipeline = { stages, ...(autoMerge.length ? { autoMerge } : {}), ...(keepInSync ? { keepInSync: true } : {}) };
     }
+    this.save(data);
+    return entry;
+  }
+
+  /** Switches a repo's keep-in-sync mode on or off. */
+  setKeepInSync(ref: string, on: boolean): RepoEntry {
+    const data = this.load();
+    const entry = this.find(ref, data);
+    if (!entry) throw new RegistryError(`no registered repo "${ref}"`);
+    if (!entry.pipeline) throw new RegistryError(`"${entry.name}" has no pipeline to keep in sync`);
+    if (on) entry.pipeline.keepInSync = true;
+    else delete entry.pipeline.keepInSync;
     this.save(data);
     return entry;
   }

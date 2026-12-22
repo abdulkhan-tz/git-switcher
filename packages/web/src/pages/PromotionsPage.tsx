@@ -112,7 +112,7 @@ export function PromotionsPage() {
         <div className="section-head">
           <GroupFilter options={options.filter((o) => o.keys.some((k) => allRows.some((r) => r.repoId === k)))} value={filter} onChange={setFilter} total={allRows.length} />
           <span className="spacer" />
-          <span className="muted small">{paused ? 'GitHub checks are off' : matrix?.refreshing ? 'comparing…' : ago(matrix?.checkedAt ?? null, now)}</span>
+          <span className="muted small">{paused ? 'GitHub checks are off: nothing is compared or kept in sync' : matrix?.refreshing ? 'comparing…' : ago(matrix?.checkedAt ?? null, now)}</span>
           <button className="small" disabled={busy || paused || !matrix || matrix.refreshing} onClick={() => void act(async () => setMatrix(await api.refreshMatrix()))} title="Compare every environment again">
             Refresh
           </button>
@@ -134,7 +134,7 @@ export function PromotionsPage() {
           <p className="muted">Set one on a repo's card in Repos, e.g. <code>deploy/dev → deploy/qa → deploy/stage</code>.</p>
         </div>
       ) : (
-        <PromotionGrid grid={grid} busy={busy} onSync={(repoId, from) => void sync([repoId], from)} onSyncAll={syncAll} />
+        <PromotionGrid grid={grid} busy={busy} onSync={(repoId, from) => void sync([repoId], from)} onSyncAll={syncAll} onKeepInSync={(repoId, on) => void act(() => api.setKeepInSync(repoId, on))} />
       )}
 
       <div className="section-head">

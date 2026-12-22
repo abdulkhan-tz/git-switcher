@@ -3,6 +3,8 @@ export interface Pipeline {
   stages: string[];
   /** Step keys (`from→to`) whose PRs get GitHub auto-merge enabled. */
   autoMerge?: string[];
+  /** Tidy opens the PR for every step but the last on its own, whenever commits are waiting. */
+  keepInSync?: boolean;
 }
 
 export const stepKey = (from: string, to: string) => `${from}→${to}`;
