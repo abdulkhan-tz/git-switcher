@@ -1,7 +1,7 @@
 # Promotions grid — Design Spec
 
 - **Date:** 2026-12-22
-- **Status:** Draft, awaiting approval
+- **Status:** Approved 2026-12-22, implemented on the branch
 - **Branch:** `feature/promotions-grid` off `main`
 
 ## 1. Purpose
