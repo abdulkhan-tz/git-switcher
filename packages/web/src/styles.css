@@ -267,6 +267,19 @@ select {
 .row-actions { width: 1%; text-align: right; }
 .folded { margin: 4px 0 6px; padding-left: 18px; }
 .row-actions .link { font-size: 16px; line-height: 1; }
+.pg-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.pg { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pg th, .pg td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+.pg thead th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); position: sticky; top: 0; }
+.pg tbody tr:last-child th, .pg tbody tr:last-child td { border-bottom: none; }
+.pg tbody tr:hover { background: var(--surface-2); }
+.pg .pg-all { margin-left: 8px; }
+.pg-cell-in { display: inline-flex; gap: 8px; align-items: center; min-height: 24px; }
+.pg-count { font-family: var(--mono); font-weight: 650; font-variant-numeric: tabular-nums; }
+.pg-cell.syncable .pg-count { color: var(--warn); }
+.pg-cell.pr .pg-count, .pg-cell.busy .pg-count { color: var(--info); }
+.pg-drift { font-size: 11px; color: var(--muted); cursor: help; }
+.pg-skel { display: inline-block; width: 44px; height: 12px; margin: 0; }
 .promotions { display: flex; flex-direction: column; gap: 10px; }
 .card.promotion.running { border-color: var(--info); }
 .card.promotion.done { border-color: var(--ok); }

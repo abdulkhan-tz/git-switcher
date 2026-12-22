@@ -1,7 +1,9 @@
 import { Skeleton } from '../components/Skeleton';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { Group, PromotionStep } from '@tidy/core';
-import { api, type Promotion, type PromotionsView, type RepoView } from '../api';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Group, MatrixSnapshot, PromotionStep } from '@tidy/core';
+import { api, type Promotion, type PromotionsView } from '../api';
+import { PromotionGrid } from '../components/PromotionGrid';
+import { ago, buildGrid } from '../grid';
 import { CheckTimer } from '../components/CheckTimer';
 import { GroupFilter, applyFilter, useGroupFilter } from '../components/GroupFilter';
 
@@ -36,19 +38,19 @@ function StepChain({ steps }: { steps: PromotionStep[] }) {
 
 export function PromotionsPage() {
   const [data, setData] = useState<PromotionsView | null>(null);
-  const [repos, setRepos] = useState<RepoView[]>([]);
+  const [matrix, setMatrix] = useState<MatrixSnapshot | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [from, setFrom] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
 
   const refresh = useCallback(async () => {
     try {
-      const [p, r, g] = await Promise.all([api.promotions(), api.repos(), api.groups()]);
+      const [p, m, g] = await Promise.all([api.promotions(), api.matrix(), api.groups()]);
       setData(p);
-      setRepos(r);
+      setMatrix(m);
       setGroups(g);
+      setNow(Date.now());
     } catch (e) {
       setError((e as Error).message);
     }
@@ -70,12 +72,11 @@ export function PromotionsPage() {
 
   const [filter, setFilter] = useGroupFilter('promotions');
   const options = groups.map((g) => ({ name: g.name, keys: g.repoIds }));
-  const allWithPipeline = repos.filter((r) => r.pipeline);
-  const withPipeline = applyFilter(allWithPipeline, (r) => r.id, options, filter);
-  const visibleIds = new Set(withPipeline.map((r) => r.id));
-  const selectedVisible = withPipeline.filter((r) => selected.has(r.id)).length;
-  const running = new Set((data?.promotions ?? []).filter((p) => p.status === 'running').map((p) => p.repoId));
-  const stagesOfSelected = [...new Set(withPipeline.filter((r) => selected.has(r.id)).flatMap((r) => r.pipeline!.stages.slice(0, -1)))];
+  const allRows = matrix?.rows ?? [];
+  const grid = useMemo(
+    () => buildGrid(applyFilter(matrix?.rows ?? [], (r) => r.repoId, groups.map((g) => ({ name: g.name, keys: g.repoIds })), filter), data?.promotions ?? [], groups),
+    [matrix, data, groups, filter],
+  );
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -90,51 +91,32 @@ export function PromotionsPage() {
     }
   };
 
-  const start = (e: FormEvent) => {
-    e.preventDefault();
-    void act(async () => {
-      const r = await api.startPromotions([...selected].filter((id) => visibleIds.has(id)), from || undefined);
+  /** One PR per repo, for the step out of `from` only. */
+  const sync = (repoIds: string[], from: string) =>
+    act(async () => {
+      const r = await api.startPromotions(repoIds, from, true);
       if (r.errors.length) setError(r.errors.map((x) => `${x.repo}: ${x.error}`).join('; '));
-      setSelected(new Set());
     });
+
+  const syncAll = (column: number) => {
+    const ids = grid.syncable[column]!;
+    const stage = grid.columns[column]!;
+    if (confirm(`Open a promotion PR out of ${stage} for ${ids.length} repos? Nothing is merged; you merge each PR on GitHub.`)) void sync(ids, stage);
   };
+
+  const paused = data?.worker.paused ?? false;
 
   return (
     <div className="page">
       <section className="switchbar">
-        <form className="switch-form" onSubmit={start}>
-          <div className="repo-picks">
-            {withPipeline.length === 0 && <span className="muted">No repo has a pipeline yet — set one on its card in Repos.</span>}
-            {withPipeline.map((r) => (
-              <label key={r.id} className={`pick ${running.has(r.id) ? 'disabled' : ''}`} title={running.has(r.id) ? 'already promoting' : r.pipeline!.stages.join(' → ')}>
-                <input
-                  type="checkbox"
-                  disabled={running.has(r.id)}
-                  checked={selected.has(r.id)}
-                  onChange={() =>
-                    setSelected((s) => {
-                      const n = new Set(s);
-                      if (n.has(r.id)) n.delete(r.id);
-                      else n.add(r.id);
-                      return n;
-                    })
-                  }
-                />
-                <strong>{r.name}</strong> <span className="muted small">{r.pipeline!.stages.join(' → ')}</span>
-              </label>
-            ))}
-          </div>
-          <select value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start from stage">
-            <option value="">from first stage</option>
-            {stagesOfSelected.map((s) => (
-              <option key={s} value={s}>from {s}</option>
-            ))}
-          </select>
-          <button type="submit" className="primary" disabled={selectedVisible === 0 || busy}>
-            Promote {selectedVisible || ''}
+        <div className="section-head">
+          <GroupFilter options={options.filter((o) => o.keys.some((k) => allRows.some((r) => r.repoId === k)))} value={filter} onChange={setFilter} total={allRows.length} />
+          <span className="spacer" />
+          <span className="muted small">{paused ? 'GitHub checks are off' : matrix?.refreshing ? 'comparing…' : ago(matrix?.checkedAt ?? null, now)}</span>
+          <button className="small" disabled={busy || paused || !matrix || matrix.refreshing} onClick={() => void act(async () => setMatrix(await api.refreshMatrix()))} title="Compare every environment again">
+            Refresh
           </button>
-        </form>
-        <GroupFilter options={options.filter((o) => o.keys.some((k) => allWithPipeline.some((r) => r.id === k)))} value={filter} onChange={setFilter} total={allWithPipeline.length} />
+        </div>
         {data && <CheckTimer worker={data.worker} onChanged={() => void refresh()} onError={setError} />}
       </section>
 
@@ -144,8 +126,19 @@ export function PromotionsPage() {
         </div>
       )}
 
+      {!matrix ? (
+        <Skeleton rows={4} />
+      ) : allRows.length === 0 ? (
+        <div className="empty">
+          <p>No repo has a pipeline yet.</p>
+          <p className="muted">Set one on a repo's card in Repos, e.g. <code>deploy/dev → deploy/qa → deploy/stage</code>.</p>
+        </div>
+      ) : (
+        <PromotionGrid grid={grid} busy={busy} onSync={(repoId, from) => void sync([repoId], from)} onSyncAll={syncAll} />
+      )}
+
       <div className="section-head">
-        <h2>Promotions</h2>
+        <h2>Activity</h2>
         <span className="spacer" />
         {(data?.promotions ?? []).some((p) => p.status !== 'running') && (
           <button className="ghost small" disabled={busy} onClick={() => confirm('Delete every finished, stopped, failed or aborted promotion? PRs on GitHub are not touched.') && void act(() => api.clearFinishedPromotions())}>
@@ -156,10 +149,7 @@ export function PromotionsPage() {
       {!data ? (
         <Skeleton rows={3} />
       ) : data.promotions.length === 0 ? (
-        <div className="empty">
-          <p>No promotions yet.</p>
-          <p className="muted">Pick repos above, or run <code>git-tidy promote &lt;repo&gt;</code>.</p>
-        </div>
+        <p className="muted">Nothing in flight. Press Sync on a cell above, or run <code>git-tidy promote &lt;repo&gt;</code>.</p>
       ) : (
         <div className="promotions">
           {data.promotions.filter((p) => !options.some((o) => o.name === filter) || options.find((o) => o.name === filter)!.keys.includes(p.repoId)).map((p) => (
