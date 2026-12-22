@@ -11,6 +11,7 @@ export * from './promote/types.js';
 export * from './promote/github.js';
 export * from './promote/store.js';
 export * from './promote/engine.js';
+export * from './promote/matrix.js';
 export * from './promote/worker.js';
 export * from './settings.js';
 export * from './services/types.js';
