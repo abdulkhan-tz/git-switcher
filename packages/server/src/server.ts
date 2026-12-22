@@ -195,7 +195,7 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
         }
         return json(res, started.length ? 201 : 400, { started, errors });
       }
-      if (id === 'matrix' && !sub && method === 'GET') return json(res, 200, worker.matrixSnapshot());
+      if (id === 'matrix' && !sub && method === 'GET') return json(res, 200, await worker.matrixSnapshot());
       if (id === 'matrix' && sub === 'refresh' && method === 'POST') return json(res, 200, await worker.refreshMatrix());
       if (id === 'tick' && method === 'POST') return await worker.checkNow(), json(res, 200, worker.status());
       if (id && !sub && method === 'DELETE') return json(res, 200, worker.deletePromotion(id));

@@ -73,9 +73,10 @@ export function PromotionsPage() {
   const [filter, setFilter] = useGroupFilter('promotions');
   const options = groups.map((g) => ({ name: g.name, keys: g.repoIds }));
   const allRows = matrix?.rows ?? [];
+  const paused = data?.worker.paused ?? false;
   const grid = useMemo(
-    () => buildGrid(applyFilter(matrix?.rows ?? [], (r) => r.repoId, groups.map((g) => ({ name: g.name, keys: g.repoIds })), filter), data?.promotions ?? [], groups),
-    [matrix, data, groups, filter],
+    () => buildGrid(applyFilter(matrix?.rows ?? [], (r) => r.repoId, groups.map((g) => ({ name: g.name, keys: g.repoIds })), filter), data?.promotions ?? [], groups, paused),
+    [matrix, data, groups, filter, paused],
   );
 
   const act = async (fn: () => Promise<unknown>) => {
@@ -103,8 +104,6 @@ export function PromotionsPage() {
     const stage = grid.columns[column]!.stage!;
     if (confirm(`Open a promotion PR out of ${stage} for ${ids.length} repos? Nothing is merged; you merge each PR on GitHub.`)) void sync(ids, stage);
   };
-
-  const paused = data?.worker.paused ?? false;
 
   return (
     <div className="page">

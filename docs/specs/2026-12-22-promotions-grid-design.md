@@ -48,6 +48,7 @@ The cell in stage column **S** for a repo describes the step **S → next stage*
 | n commits waiting, repo has a running promotion on another step | `#n` | Sync disabled, tooltip "already promoting" |
 | comparison failed | `?` with the error as tooltip | none |
 | not compared yet | skeleton | none |
+| not compared and checks are off | muted `·` with a tooltip saying checks are off | none |
 
 "Allowed" therefore means: commits are waiting **and** the repo has no running promotion (the
 existing one-running-promotion-per-repo rule).
@@ -60,6 +61,8 @@ commit downstream, so a visible marker was noise.
 
 - **Type** = the repo's smallest group (so `civi`, not `civi-all`); blank when ungrouped. Rows sort
   by Type, then repo name.
+- **Repo** names link to that repo's pull requests page on GitHub (`…/owner/repo/pulls`, new tab).
+  The address comes from the local git remote, not from GitHub, with any embedded credentials dropped.
 - **Columns** = every stage something is promoted out of, in pipeline order (the longest pipeline
   sets the order; others follow in first-seen order), then one **end column** for the last stages.
   Nothing is promoted out of a last stage, so `prod-eks` and `production` share that column; when

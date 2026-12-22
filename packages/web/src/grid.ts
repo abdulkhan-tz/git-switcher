@@ -4,9 +4,10 @@ import type { Group, MatrixRow, Promotion } from '@tidy/core';
  * What one grid cell shows. The cell in stage column S describes the step S → next stage:
  * blank (no such step), loading (not compared yet), synced (nothing waiting), syncable (commits
  * waiting, Sync allowed), pr (its PR is open in a running promotion), busy (commits waiting, and
- * the step is queued in a running promotion behind an earlier one), error (comparison failed).
+ * the step is queued in a running promotion behind an earlier one), error (comparison failed),
+ * unknown (not compared and it will not be: GitHub checks are off).
  */
-export type CellKind = 'blank' | 'loading' | 'synced' | 'syncable' | 'pr' | 'busy' | 'error' | 'end';
+export type CellKind = 'blank' | 'loading' | 'synced' | 'syncable' | 'pr' | 'busy' | 'error' | 'end' | 'unknown';
 
 export interface Cell {
   kind: CellKind;
@@ -35,6 +36,8 @@ export interface GridRow {
   type: string;
   /** Tidy opens this repo's PRs on its own. */
   keepInSync: boolean;
+  /** The repo's pull requests page on GitHub. */
+  pullsUrl?: string;
   cells: Cell[];
 }
 
@@ -62,7 +65,7 @@ function sharedPrefix(names: string[]): string {
   return names.every((n) => n.startsWith(prefix) && n.length > prefix.length) ? prefix : '';
 }
 
-export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Group[]): Grid {
+export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Group[], paused = false): Grid {
   if (rows.length === 0) return { columns: [], rows: [], syncable: [] };
   const stages = sourceStages(rows);
   // Nothing is promoted out of a repo's last stage, so last stages share one end column.
@@ -82,7 +85,8 @@ export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Gr
       if (!step) return { kind: 'blank' };
       const { to } = step;
       if (step.error) return { kind: 'error', to, error: step.error };
-      if (step.ahead === null) return { kind: 'loading', to };
+      // While checks are off nothing is on its way, so do not show a loading placeholder.
+      if (step.ahead === null) return { kind: paused ? 'unknown' : 'loading', to };
       const behind = step.behind ?? 0;
       // This step inside a running promotion: its PR is open, or it is queued behind an earlier step.
       const inFlight = mine.flatMap((p) => p.steps).filter((s) => s.from === step.from && s.to === to && s.status !== 'merged' && s.status !== 'skipped');
@@ -92,7 +96,7 @@ export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Gr
       return { kind: inFlight.length ? 'busy' : 'syncable', to, ahead: step.ahead, behind };
     });
     const type = bySize.find((g) => g.repoIds.includes(r.repoId))?.name ?? '';
-    return { repoId: r.repoId, repoName: r.repoName, type, keepInSync: r.keepInSync, cells };
+    return { repoId: r.repoId, repoName: r.repoName, type, keepInSync: r.keepInSync, pullsUrl: r.url ? `${r.url}/pulls` : undefined, cells };
   });
 
   // Ungrouped repos last, otherwise by type then name.

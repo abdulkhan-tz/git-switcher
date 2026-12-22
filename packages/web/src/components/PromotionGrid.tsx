@@ -20,6 +20,12 @@ function GridCell({ cell, stage, repoName, busy, onSync }: { cell: Cell; stage: 
       return cell.label ? <span className="muted small">{cell.label}</span> : null;
     case 'loading':
       return <span className="skeleton pg-skel" aria-label="Comparing" />;
+    case 'unknown':
+      return (
+        <span className="muted" title={`Not compared: GitHub checks are off. Switch "Check promotions" on to compare ${stage} with ${cell.to}.`}>
+          ·
+        </span>
+      );
     case 'error':
       return (
         <span className="badge danger" title={cell.error}>
@@ -86,7 +92,15 @@ export function PromotionGrid({ grid, busy, onSync, onSyncAll, onKeepInSync }: P
           {grid.rows.map((r) => (
             <tr key={r.repoId}>
               <td className="muted">{r.type}</td>
-              <th scope="row" className="repo-name">{r.repoName}</th>
+              <th scope="row" className="repo-name">
+                {r.pullsUrl ? (
+                  <a href={r.pullsUrl} target="_blank" rel="noreferrer" className="pg-repo" title={`Open ${r.repoName}'s pull requests on GitHub`}>
+                    {r.repoName}
+                  </a>
+                ) : (
+                  r.repoName
+                )}
+              </th>
               <td>
                 <label className="pg-keep">
                   <input type="checkbox" checked={r.keepInSync} disabled={busy} onChange={(e) => onKeepInSync(r.repoId, e.target.checked)} aria-label={`Keep ${r.repoName} in sync`} />

@@ -1,4 +1,5 @@
 import type { Registry, RepoEntry } from '../registry/registry.js';
+import { gitMaybe } from '../git/exec.js';
 import type { GitHubClient } from './github.js';
 
 /** One pipeline step of one repo: how far `from` is ahead of `to`. */
@@ -19,6 +20,8 @@ export interface MatrixRow {
   stages: string[];
   /** Tidy opens this repo's PRs on its own (all steps but the last). */
   keepInSync: boolean;
+  /** The repo's page on GitHub, e.g. `https://github.com/acme/api`, when its remote is a GitHub one. */
+  url?: string;
   steps: MatrixStep[];
 }
 
@@ -34,6 +37,16 @@ export const MATRIX_STALE_MS = 300_000;
 /** Each comparison is a `gh` process; keep a full refresh from spawning one per step at once. */
 export const MATRIX_CONCURRENCY = 4;
 
+/**
+ * `https://github.com/owner/repo` for a GitHub remote URL in any of its forms (https, scp-like
+ * ssh, ssh://), or null. Anything before the host is dropped, so a token embedded in the remote
+ * never reaches the page.
+ */
+export function githubRepoUrl(remote: string): string | null {
+  const m = /^(?:https?:\/\/|ssh:\/\/|git:\/\/)?(?:[^@/\s]+@)?github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(remote.trim());
+  return m ? `https://github.com/${m[1]}/${m[2]}` : null;
+}
+
 const key = (repoId: string, from: string, to: string) => `${repoId}\0${from}\0${to}`;
 
 /**
@@ -46,6 +59,8 @@ export class StageMatrix {
   private readonly now: () => Date;
   private steps = new Map<string, MatrixStep>();
   private slugs = new Map<string, Promise<string>>();
+  /** Repo path → GitHub page (null: not a GitHub remote), read from the local git config, never from GitHub. */
+  private urls = new Map<string, string | null>();
   private checkedAt: string | null = null;
   private full: Promise<MatrixSnapshot> | undefined;
   private inFlight = 0;
@@ -69,9 +84,21 @@ export class StageMatrix {
         const to = stages[i + 1]!;
         return this.steps.get(key(r.id, from, to)) ?? { from, to, ahead: null, behind: null, checkedAt: null };
       });
-      return { repoId: r.id, repoName: r.name, stages: [...stages], keepInSync: r.pipeline!.keepInSync === true, steps };
+      return { repoId: r.id, repoName: r.name, stages: [...stages], keepInSync: r.pipeline!.keepInSync === true, url: this.urls.get(r.path) ?? undefined, steps };
     });
     return { rows, checkedAt: this.checkedAt, refreshing: this.full !== undefined };
+  }
+
+  /** Reads each repo's remote URL once, so `snapshot()` rows can link to GitHub. A local git call; works while checks are off. */
+  async loadUrls(): Promise<void> {
+    await Promise.all(
+      this.repos()
+        .filter((r) => !this.urls.has(r.path))
+        .map(async (r) => {
+          const remote = await gitMaybe(r.path, ['remote', 'get-url', r.remote ?? 'origin']).catch(() => null);
+          this.urls.set(r.path, remote ? githubRepoUrl(remote) : null);
+        }),
+    );
   }
 
   isStale(): boolean {
