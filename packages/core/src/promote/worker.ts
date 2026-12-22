@@ -7,7 +7,7 @@ import { advance, createPromotion, PromotionError, resumed } from './engine.js';
 import { GhClient, type GitHubClient } from './github.js';
 import { StageMatrix, type MatrixSnapshot } from './matrix.js';
 import { PromotionStore } from './store.js';
-import type { Promotion, PromotionEvent } from './types.js';
+import { stepKey, type Promotion, type PromotionEvent } from './types.js';
 
 export interface WorkerOptions {
   store?: PromotionStore;
@@ -269,27 +269,28 @@ export class PromotionWorker {
   }
 
   /**
-   * For every repo in keep-in-sync mode: compares its steps and opens the PR for the earliest one
-   * with commits waiting, as a single-step promotion. Never the step into the last stage (that
-   * stays a human's click), one step per repo at a time, and never while checks are off.
+   * For every repo in keep-in-sync mode (or only the given ones): compares its steps and opens a PR
+   * for each one with commits waiting, as single-step promotions. Never the step into the last
+   * stage (that stays a human's click), and never while checks are off.
    */
-  async autoSync(): Promise<Promotion[]> {
+  async autoSync(opts: { repoIds?: string[] } = {}): Promise<Promotion[]> {
     if (this.paused) return [];
-    const repos = this.registry.list().filter((r) => r.pipeline?.keepInSync && r.pipeline.stages.length > 2);
+    const only = opts.repoIds && new Set(opts.repoIds);
+    const repos = this.registry.list().filter((r) => r.pipeline?.keepInSync && r.pipeline.stages.length > 2 && (!only || only.has(r.id)));
     if (repos.length === 0) return [];
     const snap = await this.matrix.refresh({ repoIds: repos.map((r) => r.id) });
     const started: Promotion[] = [];
     for (const repo of repos) {
-      const open = this.store.list().filter((p) => p.repoId === repo.id && p.status !== 'done');
-      if (open.some((p) => p.status === 'running')) continue;
-      const step = snap.rows.find((r) => r.repoId === repo.id)?.steps.slice(0, -1).find((s) => (s.ahead ?? 0) > 0);
-      if (!step) continue;
-      // A stopped, failed or aborted attempt at this step is waiting on a human; do not pile another on top.
-      if (open.some((p) => p.steps.some((s) => s.from === step.from && s.to === step.to))) continue;
-      try {
-        started.push(await this.startPromotion(repo.id, { from: step.from, single: true }));
-      } catch (e) {
-        if (!(e instanceof PromotionError)) throw e;
+      const waiting = (snap.rows.find((r) => r.repoId === repo.id)?.steps.slice(0, -1) ?? []).filter((s) => (s.ahead ?? 0) > 0);
+      for (const step of waiting) {
+        // Already being promoted, or a stopped, failed or aborted attempt is waiting on a human: do not pile another on top.
+        const taken = this.store.list().some((p) => p.repoId === repo.id && p.status !== 'done' && p.steps.some((s) => s.from === step.from && s.to === step.to));
+        if (taken) continue;
+        try {
+          started.push(await this.startPromotion(repo.id, { from: step.from, single: true }));
+        } catch (e) {
+          if (!(e instanceof PromotionError)) throw e;
+        }
       }
     }
     return started;
@@ -311,9 +312,11 @@ export class PromotionWorker {
   async startPromotion(repoRef: string, opts: { from?: string; single?: boolean } = {}): Promise<Promotion> {
     const repo = this.registry.find(repoRef);
     if (!repo) throw new PromotionError(`no registered repo "${repoRef}"`);
-    const active = this.store.list().find((p) => p.repoId === repo.id && p.status === 'running');
-    if (active) throw new PromotionError(`${repo.name} already has a running promotion (${active.id}); stop it first`);
     const p = createPromotion(repo, { from: opts.from, single: opts.single, now: this.now() });
+    // Two promotions may run for one repo as long as they share no step (e.g. dev→qa and qa→stage, each its own PR).
+    const wanted = new Set(p.steps.map((s) => stepKey(s.from, s.to)));
+    const active = this.store.list().find((x) => x.repoId === repo.id && x.status === 'running' && x.steps.some((s) => wanted.has(stepKey(s.from, s.to))));
+    if (active) throw new PromotionError(`${repo.name} already has a running promotion (${active.id}) for ${[...wanted].join(', ')}; stop it first`);
     this.store.put(p);
     return this.advanceAndSave(p);
   }

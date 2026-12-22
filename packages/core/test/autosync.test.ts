@@ -39,15 +39,37 @@ describe('keep-in-sync flag', () => {
 });
 
 describe('auto-sync', () => {
-  it('opens the PR for the earliest waiting step, one at a time, and moves on after the merge', async () => {
+  it('opens a PR for every waiting step at once, except the one into the last stage', async () => {
+    const { worker, github } = await setup({ main: ['a'], stage: ['a', 's'], qa: ['a', 's', 'q'], develop: ['a', 's', 'q', 'd'] });
+    expect(steps(await worker.autoSync())).toEqual(['develop→qa', 'qa→stage']);
+    expect(github.prs.map((p) => `${p.head}→${p.base}`)).toEqual(['develop→qa', 'qa→stage']);
+    expect(await worker.autoSync()).toEqual([]); // both still open: nothing new
+    expect(github.prs).toHaveLength(2);
+  });
+
+  it('opens the next step once the first PR is merged', async () => {
     const { worker, github } = await setup(waiting);
     expect(steps(await worker.autoSync())).toEqual(['develop→qa']);
-    expect(github.pr(1)).toMatchObject({ base: 'qa', head: 'develop' });
-    expect(await worker.autoSync()).toEqual([]); // still open: nothing new
     github.merge(1);
     await worker.tick();
     expect(steps(await worker.autoSync())).toEqual(['qa→stage']);
     expect(github.prs).toHaveLength(2);
+  });
+
+  it('only the given repos when asked', async () => {
+    const { worker, registry } = await setup(waiting);
+    const web = await registry.add(makeFixture().work, { name: 'web' });
+    registry.setPipeline('web', { stages: STAGES });
+    registry.setKeepInSync('web', true);
+    expect((await worker.autoSync({ repoIds: [web.id] })).map((p) => p.repoName)).toEqual(['web']);
+  });
+
+  it('a manual sync of another step runs beside it; the same step is refused', async () => {
+    const { worker } = await setup({ main: ['a'], stage: ['a'], qa: ['a', 'q'], develop: ['a', 'q', 'd'] });
+    await worker.startPromotion('api', { from: 'develop', single: true });
+    expect((await worker.startPromotion('api', { from: 'qa', single: true })).status).toBe('running');
+    await expect(worker.startPromotion('api', { from: 'develop', single: true })).rejects.toThrow(/already has a running promotion/);
+    await expect(worker.startPromotion('api')).rejects.toThrow(/already has a running promotion/);
   });
 
   it('never opens the step into the last stage', async () => {
