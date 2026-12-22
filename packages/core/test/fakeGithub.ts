@@ -44,7 +44,9 @@ export class FakeGitHub implements GitHubClient {
     this.guard('compare');
     const inBase = new Set(this.branch(base));
     const ahead = this.branch(head).filter((c) => !inBase.has(c));
-    return { aheadBy: ahead.length, subjects: ahead.map((c) => `commit ${c}`) };
+    const inHead = new Set(this.branch(head));
+    const behindBy = this.branch(base).filter((c) => !inHead.has(c)).length;
+    return { aheadBy: ahead.length, behindBy, subjects: ahead.map((c) => `commit ${c}`) };
   }
 
   async findOpenPr(_slug: string, base: string, head: string): Promise<PullRequest | null> {

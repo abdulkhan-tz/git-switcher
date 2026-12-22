@@ -1,4 +1,4 @@
-import type { ServiceGit, ServiceGroup, ServiceStatus, FoldedHead, Group, HistoryEntry, Promotion, RepoEntry, RepoState, Settings, WorkerStatus, WorktreeDetails } from '@tidy/core';
+import type { MatrixSnapshot, ServiceGit, ServiceGroup, ServiceStatus, FoldedHead, Group, HistoryEntry, Promotion, RepoEntry, RepoState, Settings, WorkerStatus, WorktreeDetails } from '@tidy/core';
 import type { RunEvent } from '@tidy/server';
 
 export type { RunEvent };
@@ -70,8 +70,11 @@ export const api = {
   setPipeline: (id: string, stages: string[], autoMerge: string[]) => call<RepoView>('PUT', `/repos/${enc(id)}/pipeline`, { stages, autoMerge }),
   clearPipeline: (id: string) => call<RepoView>('DELETE', `/repos/${enc(id)}/pipeline`),
   promotions: () => call<PromotionsView>('GET', '/promotions'),
-  startPromotions: (repoIds: string[], from?: string) =>
-    call<{ started: Promotion[]; errors: { repo: string; error: string }[] }>('POST', '/promotions', { repoIds, from }),
+  /** `single`: only the step out of `from` (a Sync on one grid cell). */
+  startPromotions: (repoIds: string[], from?: string, single?: boolean) =>
+    call<{ started: Promotion[]; errors: { repo: string; error: string }[] }>('POST', '/promotions', { repoIds, from, single }),
+  matrix: () => call<MatrixSnapshot>('GET', '/promotions/matrix'),
+  refreshMatrix: () => call<MatrixSnapshot>('POST', '/promotions/matrix/refresh'),
   stopPromotion: (id: string) => call<Promotion>('POST', `/promotions/${enc(id)}/stop`),
   resumePromotion: (id: string) => call<Promotion>('POST', `/promotions/${enc(id)}/resume`),
   checkPromotions: () => call<WorkerStatus>('POST', '/promotions/tick'),

@@ -5,6 +5,7 @@ import { Registry } from '../registry/registry.js';
 import { SettingsStore } from '../settings.js';
 import { advance, createPromotion, PromotionError, resumed } from './engine.js';
 import { GhClient, type GitHubClient } from './github.js';
+import { StageMatrix, type MatrixSnapshot } from './matrix.js';
 import { PromotionStore } from './store.js';
 import type { Promotion, PromotionEvent } from './types.js';
 
@@ -63,6 +64,8 @@ export class PromotionWorker {
   readonly registry: Registry;
   readonly github: GitHubClient;
   readonly settings: SettingsStore;
+  /** Commits waiting per pipeline step, for the promotions grid. */
+  readonly matrix: StageMatrix;
   private readonly fixedIntervalMs: number | undefined;
   private readonly lockFile: string;
   private readonly now: () => Date;
@@ -83,6 +86,7 @@ export class PromotionWorker {
     this.fixedIntervalMs = opts.intervalMs;
     this.lockFile = opts.lockFile ?? join(configDir(), 'worker.lock');
     this.now = opts.now ?? (() => new Date());
+    this.matrix = new StageMatrix({ registry: this.registry, github: this.github, now: this.now });
   }
 
   get paused(): boolean {
@@ -249,16 +253,30 @@ export class PromotionWorker {
     if (latest.status === 'stopped' && next.status === 'running') next.status = 'stopped';
     this.store.put(next);
     this.emit({ type: 'updated', promotion: next });
+    // A step moved (PR opened, merged, skipped): that repo's grid row is out of date.
+    if (!this.paused && next.steps.some((s, i) => s.status !== p.steps[i]?.status)) void this.matrix.refresh({ repoIds: [next.repoId] });
     return next;
   }
 
+  /** The grid's current numbers, at once; a stale snapshot starts a refresh in the background. */
+  matrixSnapshot(): MatrixSnapshot {
+    if (!this.paused && this.matrix.isStale()) void this.matrix.refresh();
+    return this.matrix.snapshot();
+  }
+
+  /** Re-compares every step now. */
+  async refreshMatrix(): Promise<MatrixSnapshot> {
+    if (this.paused) throw new PromotionError('GitHub checks are off; switch them on to compare environments');
+    return this.matrix.refresh();
+  }
+
   /** Creates a promotion and takes it as far as it can go right away (usually: opens the first PR). */
-  async startPromotion(repoRef: string, opts: { from?: string } = {}): Promise<Promotion> {
+  async startPromotion(repoRef: string, opts: { from?: string; single?: boolean } = {}): Promise<Promotion> {
     const repo = this.registry.find(repoRef);
     if (!repo) throw new PromotionError(`no registered repo "${repoRef}"`);
     const active = this.store.list().find((p) => p.repoId === repo.id && p.status === 'running');
     if (active) throw new PromotionError(`${repo.name} already has a running promotion (${active.id}); stop it first`);
-    const p = createPromotion(repo, { from: opts.from, now: this.now() });
+    const p = createPromotion(repo, { from: opts.from, single: opts.single, now: this.now() });
     this.store.put(p);
     return this.advanceAndSave(p);
   }

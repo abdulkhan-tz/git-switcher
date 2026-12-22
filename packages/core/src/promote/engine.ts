@@ -7,16 +7,19 @@ export class PromotionError extends Error {}
 
 const MAX_LISTED_COMMITS = 30;
 
-export function createPromotion(repo: RepoEntry, opts: { from?: string; now?: Date } = {}): Promotion {
+export function createPromotion(repo: RepoEntry, opts: { from?: string; single?: boolean; now?: Date } = {}): Promotion {
   const stages = repo.pipeline?.stages ?? [];
   if (stages.length < 2) throw new PromotionError(`"${repo.name}" has no pipeline; set one with: git-tidy pipeline set ${repo.name} <stage> <stage>…`);
+  if (opts.single && !opts.from) throw new PromotionError('a single-step promotion needs a stage to start from');
   const start = opts.from ? stages.indexOf(opts.from) : 0;
   if (start === -1) throw new PromotionError(`"${opts.from}" is not a stage of ${repo.name} (${stages.join(' → ')})`);
   if (start >= stages.length - 1) throw new PromotionError(`"${opts.from}" is the last stage of ${repo.name}; nothing to promote into`);
   const at = (opts.now ?? new Date()).toISOString();
   const auto = new Set(repo.pipeline?.autoMerge ?? []);
   const steps: PromotionStep[] = [];
-  for (let i = start; i < stages.length - 1; i++) {
+  // `single`: only the step out of `from`, e.g. a Sync on one grid cell.
+  const end = opts.single ? start + 1 : stages.length - 1;
+  for (let i = start; i < end; i++) {
     const from = stages[i]!;
     const to = stages[i + 1]!;
     steps.push({ from, to, status: 'pending', autoMerge: auto.has(stepKey(from, to)), updatedAt: at });

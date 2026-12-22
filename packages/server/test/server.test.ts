@@ -170,6 +170,40 @@ describe('promotions API', () => {
     expect((await call('POST', `/api/promotions/${id}/resume`)).body.status).toBe('done');
     expect((await call('POST', '/api/promotions/nope/stop')).status).toBe(400);
   });
+
+  it('serves the stage matrix and starts a single-step sync', async () => {
+    const { PromotionStore, PromotionWorker, SettingsStore } = await import('@tidy/core');
+    const { FakeGitHub } = await import('../../core/test/fakeGithub.js');
+    const dir = mkdtempSync(join(tmpdir(), 'git-tidy-srvm-'));
+    const registry = new Registry(join(dir, 'repos.json'));
+    const github = new FakeGitHub({ main: ['a'], qa: ['a'], develop: ['a', 'b'] });
+    const worker = new PromotionWorker({ registry, github, store: new PromotionStore(join(dir, 'p.json')), settings: new SettingsStore(join(dir, 's.json')), lockFile: join(dir, 'lock') });
+    running = await startServer({ registry, history: new History(join(dir, 'h.jsonl')), token: 't', worker, pollPromotions: false });
+    const call = async (method: string, path: string, body?: unknown) => {
+      const res = await fetch(`http://127.0.0.1:${running!.port}${path}`, { method, headers: { 'x-git-tidy-token': 't', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, body: (await res.json()) as any };
+    };
+    const repo = (await call('POST', '/api/repos', { path: makeFixture().work, name: 'api' })).body;
+    await call('PUT', `/api/repos/${repo.id}/pipeline`, { stages: ['develop', 'qa', 'main'] });
+
+    const first = (await call('GET', '/api/promotions/matrix')).body;
+    expect(first.rows[0]).toMatchObject({ repoId: repo.id, repoName: 'api', stages: ['develop', 'qa', 'main'] });
+    const fresh = await call('POST', '/api/promotions/matrix/refresh');
+    expect(fresh.status).toBe(200);
+    expect(fresh.body.rows[0].steps.map((s: any) => s.ahead)).toEqual([1, 0]);
+    expect(fresh.body.checkedAt).toBeTruthy();
+
+    expect((await call('POST', '/api/promotions', { repoIds: [repo.id], from: 'develop', single: 'yes' })).status).toBe(400);
+    expect((await call('POST', '/api/promotions', { repoIds: [repo.id], single: true })).body.errors[0].error).toMatch(/needs a stage/);
+    const started = await call('POST', '/api/promotions', { repoIds: [repo.id], from: 'develop', single: true });
+    expect(started.status).toBe(201);
+    expect(started.body.started[0].steps.map((s: any) => `${s.from}→${s.to}`)).toEqual(['develop→qa']);
+
+    await call('PUT', '/api/settings', { promotionChecksEnabled: false });
+    const off = await call('POST', '/api/promotions/matrix/refresh');
+    expect(off.status).toBe(400);
+    expect(off.body.error).toMatch(/checks are off/);
+  });
 });
 
 describe('version', () => {

@@ -3,6 +3,8 @@ import type { PullRequest } from './types.js';
 
 export interface Comparison {
   aheadBy: number;
+  /** Commits the base has that the head lacks (reverse drift). */
+  behindBy: number;
   /** First line of each commit message, oldest first. */
   subjects: string[];
 }
@@ -45,7 +47,7 @@ export class GhClient implements GitHubClient {
   }
 
   async compare(slug: string, base: string, head: string): Promise<Comparison> {
-    const out = await gh(['api', `repos/${slug}/compare/${enc(base)}...${enc(head)}`, '--jq', '{aheadBy: .ahead_by, subjects: [.commits[].commit.message | split("\\n")[0]]}']);
+    const out = await gh(['api', `repos/${slug}/compare/${enc(base)}...${enc(head)}`, '--jq', '{aheadBy: .ahead_by, behindBy: .behind_by, subjects: [.commits[].commit.message | split("\\n")[0]]}']);
     return JSON.parse(out) as Comparison;
   }
 
