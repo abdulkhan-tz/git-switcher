@@ -6,7 +6,7 @@ import type { Group, MatrixRow, Promotion } from '@tidy/core';
  * waiting, Sync allowed), pr (its PR is open in a running promotion), busy (commits waiting but
  * the repo is promoting another step), error (comparison failed).
  */
-export type CellKind = 'blank' | 'loading' | 'synced' | 'syncable' | 'pr' | 'busy' | 'error';
+export type CellKind = 'blank' | 'loading' | 'synced' | 'syncable' | 'pr' | 'busy' | 'error' | 'end';
 
 export interface Cell {
   kind: CellKind;
@@ -17,38 +17,65 @@ export interface Cell {
   behind?: number;
   pr?: { number: number; url: string };
   error?: string;
+  /** `end` cells: the repo's last stage, shown only when repos end in different ones. */
+  label?: string;
+}
+
+export interface Column {
+  /** The stage whose outgoing step this column shows; null for the end column. */
+  stage: string | null;
+  /** Stage name without the prefix every stage shares (`deploy/dev` → `dev`). */
+  label: string;
 }
 
 export interface GridRow {
   repoId: string;
   repoName: string;
-  /** Group name(s) the repo belongs to. */
+  /** The repo's most specific group. */
   type: string;
   cells: Cell[];
 }
 
 export interface Grid {
-  columns: string[];
+  columns: Column[];
   rows: GridRow[];
   /** Per column: the repos whose cell there can be synced now. */
   syncable: string[][];
 }
 
-/** The longest pipeline sets the order; stages it lacks follow in first-seen order. */
-function columnsOf(rows: MatrixRow[]): string[] {
+/** Stages something is promoted out of. The longest pipeline sets the order; others follow in first-seen order. */
+function sourceStages(rows: MatrixRow[]): string[] {
   const longest = rows.reduce<string[]>((best, r) => (r.stages.length > best.length ? r.stages : best), []);
-  const columns = [...longest];
-  for (const r of rows) for (const s of r.stages) if (!columns.includes(s)) columns.push(s);
-  return columns;
+  const order = [...longest];
+  for (const r of rows) for (const s of r.stages) if (!order.includes(s)) order.push(s);
+  const sources = new Set(rows.flatMap((r) => r.steps.map((s) => s.from)));
+  return order.filter((s) => sources.has(s));
+}
+
+/** The `x/` every name starts with, or ''. */
+function sharedPrefix(names: string[]): string {
+  const first = names[0];
+  if (!first || !first.includes('/')) return '';
+  const prefix = first.slice(0, first.lastIndexOf('/') + 1);
+  return names.every((n) => n.startsWith(prefix) && n.length > prefix.length) ? prefix : '';
 }
 
 export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Group[]): Grid {
-  const columns = columnsOf(rows);
+  if (rows.length === 0) return { columns: [], rows: [], syncable: [] };
+  const stages = sourceStages(rows);
+  // Nothing is promoted out of a repo's last stage, so last stages share one end column.
+  const ends = [...new Set(rows.map((r) => r.stages[r.stages.length - 1]!))];
+  const prefix = sharedPrefix([...stages, ...ends]);
+  const short = (s: string) => s.slice(prefix.length);
+  const columns: Column[] = [...stages.map((stage) => ({ stage, label: short(stage) })), { stage: null, label: ends.map(short).join(' / ') }];
   const running = new Map(promotions.filter((p) => p.status === 'running').map((p) => [p.repoId, p]));
+  // Smallest group first: "civi" says more about a repo than "civi-all".
+  const bySize = [...groups].sort((a, b) => a.repoIds.length - b.repoIds.length || a.name.localeCompare(b.name));
 
   const gridRows = rows.map((r): GridRow => {
     const active = running.get(r.repoId);
-    const cells = columns.map((stage): Cell => {
+    const cells = columns.map(({ stage }): Cell => {
+      if (stage === null) return { kind: 'end', label: ends.length > 1 ? short(r.stages[r.stages.length - 1]!) : undefined };
       const step = r.steps.find((s) => s.from === stage);
       if (!step) return { kind: 'blank' };
       const { to } = step;
@@ -60,7 +87,7 @@ export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Gr
       if (step.ahead === 0) return { kind: 'synced', to, ahead: 0, behind };
       return { kind: active ? 'busy' : 'syncable', to, ahead: step.ahead, behind };
     });
-    const type = groups.filter((g) => g.repoIds.includes(r.repoId)).map((g) => g.name).join(', ');
+    const type = bySize.find((g) => g.repoIds.includes(r.repoId))?.name ?? '';
     return { repoId: r.repoId, repoName: r.repoName, type, cells };
   });
 

@@ -278,7 +278,6 @@ select {
 .pg-count { font-family: var(--mono); font-weight: 650; font-variant-numeric: tabular-nums; }
 .pg-cell.syncable .pg-count { color: var(--warn); }
 .pg-cell.pr .pg-count, .pg-cell.busy .pg-count { color: var(--info); }
-.pg-drift { font-size: 11px; color: var(--muted); cursor: help; }
 .pg-skel { display: inline-block; width: 44px; height: 12px; margin: 0; }
 .promotions { display: flex; flex-direction: column; gap: 10px; }
 .card.promotion.running { border-color: var(--info); }

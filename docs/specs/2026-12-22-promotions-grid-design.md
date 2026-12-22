@@ -52,15 +52,19 @@ The cell in stage column **S** for a repo describes the step **S → next stage*
 "Allowed" therefore means: commits are waiting **and** the repo has no running promotion (the
 existing one-running-promotion-per-repo rule).
 
-Reverse drift: when the next stage has commits S lacks (e.g. a hotfix made on qa), the cell also
-shows a muted `↩ m` with a tooltip. No action. *(My call: the compare call returns this for free
-and it explains surprising PRs.)*
+Reverse drift (the next stage has commits S lacks, e.g. a hotfix made on qa) is in the cell's
+tooltip only. On real repos it is rarely zero, because every merged promotion PR leaves a merge
+commit downstream, so a visible marker was noise.
 
 ## 3. Layout
 
-- **Type** = the repo's group name(s), comma-joined; blank when ungrouped. Rows sort by Type, then repo name.
-- **Columns** = the union of stage names over visible repos, in pipeline order (the longest
-  pipeline sets the order; stages it lacks are appended in first-seen order).
+- **Type** = the repo's smallest group (so `civi`, not `civi-all`); blank when ungrouped. Rows sort
+  by Type, then repo name.
+- **Columns** = every stage something is promoted out of, in pipeline order (the longest pipeline
+  sets the order; others follow in first-seen order), then one **end column** for the last stages.
+  Nothing is promoted out of a last stage, so `prod-eks` and `production` share that column; when
+  repos end in different stages each row names its own.
+- Column headers drop the prefix every stage shares (`deploy/dev` shows as `dev`); the full name is the tooltip.
 - **Column header** carries `Sync all n` when n visible rows have an allowed sync in that column.
   It asks for confirmation naming the count, then starts one single-step promotion per repo.
 - The group filter and the check timer stay in the top bar, plus a **Refresh** button and

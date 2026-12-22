@@ -100,7 +100,7 @@ export function PromotionsPage() {
 
   const syncAll = (column: number) => {
     const ids = grid.syncable[column]!;
-    const stage = grid.columns[column]!;
+    const stage = grid.columns[column]!.stage!;
     if (confirm(`Open a promotion PR out of ${stage} for ${ids.length} repos? Nothing is merged; you merge each PR on GitHub.`)) void sync(ids, stage);
   };
 

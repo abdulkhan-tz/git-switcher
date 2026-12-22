@@ -8,19 +8,15 @@ interface Props {
   onSyncAll(column: number): void;
 }
 
-function Drift({ cell, stage }: { cell: Cell; stage: string }) {
-  if (!cell.behind) return null;
-  return (
-    <span className="pg-drift" title={`${cell.to} has ${cell.behind} commit(s) that ${stage} lacks`}>
-      ↩ {cell.behind}
-    </span>
-  );
-}
+/** Reverse drift is tooltip-only: merged promotion PRs leave merge commits downstream, so it is rarely zero. */
+const drift = (cell: Cell, stage: string) => (cell.behind ? ` · ${cell.to} has ${cell.behind} commit(s) ${stage} lacks` : '');
 
 function GridCell({ cell, stage, repoName, busy, onSync }: { cell: Cell; stage: string; repoName: string; busy: boolean; onSync(): void }) {
   switch (cell.kind) {
     case 'blank':
       return null;
+    case 'end':
+      return cell.label ? <span className="muted small">{cell.label}</span> : null;
     case 'loading':
       return <span className="skeleton pg-skel" aria-label="Comparing" />;
     case 'error':
@@ -32,12 +28,11 @@ function GridCell({ cell, stage, repoName, busy, onSync }: { cell: Cell; stage: 
     case 'synced':
       return (
         <>
-          <span className="muted" title={`${cell.to} has everything in ${stage}`}>–</span>
-          <Drift cell={cell} stage={stage} />
+          <span className="muted" title={`${cell.to} has everything in ${stage}${drift(cell, stage)}`}>–</span>
         </>
       );
     default: {
-      const waiting = `${cell.ahead} commit(s) in ${stage} waiting for ${cell.to}`;
+      const waiting = `${cell.ahead} commit(s) in ${stage} waiting for ${cell.to}${drift(cell, stage)}`;
       return (
         <>
           <span className="pg-count" title={waiting}>#{cell.ahead}</span>
@@ -56,7 +51,6 @@ function GridCell({ cell, stage, repoName, busy, onSync }: { cell: Cell; stage: 
               Sync
             </button>
           )}
-          <Drift cell={cell} stage={stage} />
         </>
       );
     }
@@ -72,9 +66,9 @@ export function PromotionGrid({ grid, busy, onSync, onSyncAll }: Props) {
           <tr>
             <th scope="col">Type</th>
             <th scope="col">Repo</th>
-            {grid.columns.map((stage, i) => (
-              <th scope="col" key={stage}>
-                <code>{stage}</code>
+            {grid.columns.map((col, i) => (
+              <th scope="col" key={col.stage ?? '(end)'} title={col.stage ?? undefined}>
+                <code>{col.label}</code>
                 {grid.syncable[i]!.length > 1 && (
                   <button className="small ghost pg-all" disabled={busy} onClick={() => onSyncAll(i)}>
                     Sync all {grid.syncable[i]!.length}
@@ -90,9 +84,9 @@ export function PromotionGrid({ grid, busy, onSync, onSyncAll }: Props) {
               <td className="muted">{r.type}</td>
               <th scope="row" className="repo-name">{r.repoName}</th>
               {r.cells.map((cell, i) => (
-                <td key={grid.columns[i]} className={`pg-cell ${cell.kind}`}>
+                <td key={grid.columns[i]!.stage ?? '(end)'} className={`pg-cell ${cell.kind}`}>
                   <span className="pg-cell-in">
-                    <GridCell cell={cell} stage={grid.columns[i]!} repoName={r.repoName} busy={busy} onSync={() => onSync(r.repoId, grid.columns[i]!)} />
+                    <GridCell cell={cell} stage={grid.columns[i]!.stage ?? ''} repoName={r.repoName} busy={busy} onSync={() => onSync(r.repoId, grid.columns[i]!.stage!)} />
                   </span>
                 </td>
               ))}
