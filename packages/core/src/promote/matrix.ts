@@ -17,6 +17,8 @@ export interface MatrixRow {
   repoId: string;
   repoName: string;
   stages: string[];
+  /** Tidy opens this repo's PRs on its own (all steps but the last). */
+  keepInSync: boolean;
   steps: MatrixStep[];
 }
 
@@ -67,7 +69,7 @@ export class StageMatrix {
         const to = stages[i + 1]!;
         return this.steps.get(key(r.id, from, to)) ?? { from, to, ahead: null, behind: null, checkedAt: null };
       });
-      return { repoId: r.id, repoName: r.name, stages: [...stages], steps };
+      return { repoId: r.id, repoName: r.name, stages: [...stages], keepInSync: r.pipeline!.keepInSync === true, steps };
     });
     return { rows, checkedAt: this.checkedAt, refreshing: this.full !== undefined };
   }

@@ -33,6 +33,8 @@ export interface GridRow {
   repoName: string;
   /** The repo's most specific group. */
   type: string;
+  /** Tidy opens this repo's PRs on its own. */
+  keepInSync: boolean;
   cells: Cell[];
 }
 
@@ -88,7 +90,7 @@ export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Gr
       return { kind: active ? 'busy' : 'syncable', to, ahead: step.ahead, behind };
     });
     const type = bySize.find((g) => g.repoIds.includes(r.repoId))?.name ?? '';
-    return { repoId: r.repoId, repoName: r.repoName, type, cells };
+    return { repoId: r.repoId, repoName: r.repoName, type, keepInSync: r.keepInSync, cells };
   });
 
   // Ungrouped repos last, otherwise by type then name.

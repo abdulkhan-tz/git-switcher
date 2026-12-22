@@ -42,6 +42,9 @@ interface LockInfo {
   lastCheckAt?: string | null;
 }
 
+/** How often repos in keep-in-sync mode are compared and synced; independent of the (1–60 s) check interval. */
+export const AUTO_SYNC_INTERVAL_MS = 300_000;
+
 /** While paused, how often the polling process re-reads settings to notice it was switched back on. */
 const PAUSED_RECHECK_MS = 3000;
 
@@ -75,6 +78,7 @@ export class PromotionWorker {
   private owner = false;
   private nextCheckAt: string | null = null;
   private lastCheckAt: string | null = null;
+  private lastAutoSyncAt: number | null = null;
   private listeners = new Set<(e: PromotionEvent) => void>();
   private releaseOnExit = () => this.releaseLock();
 
@@ -199,6 +203,12 @@ export class PromotionWorker {
     if (this.ticking) return this.ticking;
     const pass = async () => {
       for (const p of this.store.list().filter((x) => x.status === 'running')) await this.advanceAndSave(p);
+      // Only the polling process auto-syncs, so a CLI run beside the app never doubles the work.
+      const at = this.now().getTime();
+      if (this.owner && (this.lastAutoSyncAt === null || at - this.lastAutoSyncAt >= AUTO_SYNC_INTERVAL_MS)) {
+        this.lastAutoSyncAt = at;
+        await this.autoSync().catch(() => {}); // a bad pass must not stop the polling loop
+      }
     };
     // Clear in .finally (always async): clearing inside `pass` would run before this assignment
     // when there is nothing to do, leaving a settled promise that turns every later tick into a no-op.
@@ -256,6 +266,33 @@ export class PromotionWorker {
     // A step moved (PR opened, merged, skipped): that repo's grid row is out of date.
     if (!this.paused && next.steps.some((s, i) => s.status !== p.steps[i]?.status)) void this.matrix.refresh({ repoIds: [next.repoId] });
     return next;
+  }
+
+  /**
+   * For every repo in keep-in-sync mode: compares its steps and opens the PR for the earliest one
+   * with commits waiting, as a single-step promotion. Never the step into the last stage (that
+   * stays a human's click), one step per repo at a time, and never while checks are off.
+   */
+  async autoSync(): Promise<Promotion[]> {
+    if (this.paused) return [];
+    const repos = this.registry.list().filter((r) => r.pipeline?.keepInSync && r.pipeline.stages.length > 2);
+    if (repos.length === 0) return [];
+    const snap = await this.matrix.refresh({ repoIds: repos.map((r) => r.id) });
+    const started: Promotion[] = [];
+    for (const repo of repos) {
+      const open = this.store.list().filter((p) => p.repoId === repo.id && p.status !== 'done');
+      if (open.some((p) => p.status === 'running')) continue;
+      const step = snap.rows.find((r) => r.repoId === repo.id)?.steps.slice(0, -1).find((s) => (s.ahead ?? 0) > 0);
+      if (!step) continue;
+      // A stopped, failed or aborted attempt at this step is waiting on a human; do not pile another on top.
+      if (open.some((p) => p.steps.some((s) => s.from === step.from && s.to === step.to))) continue;
+      try {
+        started.push(await this.startPromotion(repo.id, { from: step.from, single: true }));
+      } catch (e) {
+        if (!(e instanceof PromotionError)) throw e;
+      }
+    }
+    return started;
   }
 
   /** The grid's current numbers, at once; a stale snapshot starts a refresh in the background. */

@@ -68,6 +68,7 @@ export const api = {
   repairCase: (id: string) => call<{ repaired: FoldedHead[]; repo: RepoView }>('POST', `/repos/${enc(id)}/repair`),
   worktrees: (id: string) => call<WorktreeDetails[]>('GET', `/repos/${enc(id)}/worktrees`),
   setPipeline: (id: string, stages: string[], autoMerge: string[]) => call<RepoView>('PUT', `/repos/${enc(id)}/pipeline`, { stages, autoMerge }),
+  setKeepInSync: (id: string, on: boolean) => call<RepoView>('PUT', `/repos/${enc(id)}/keep-in-sync`, { on }),
   clearPipeline: (id: string) => call<RepoView>('DELETE', `/repos/${enc(id)}/pipeline`),
   promotions: () => call<PromotionsView>('GET', '/promotions'),
   /** `single`: only the step out of `from` (a Sync on one grid cell). */

@@ -138,6 +138,11 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
         const autoMerge = Array.isArray(b.autoMerge) ? b.autoMerge.map(String) : undefined;
         return json(res, 200, await repoView(registry.setPipeline(repoOr404(id).id, { stages: b.stages.map(String), autoMerge })));
       }
+      if (id && sub === 'keep-in-sync' && method === 'PUT') {
+        const b = await readBody(req);
+        if (typeof b.on !== 'boolean') throw new HttpError(400, 'on must be true or false');
+        return json(res, 200, await repoView(registry.setKeepInSync(repoOr404(id).id, b.on)));
+      }
       if (id && sub === 'pipeline' && method === 'DELETE') return json(res, 200, await repoView(registry.setPipeline(repoOr404(id).id, null)));
       if (id && sub === 'repair' && method === 'POST') {
         const entry = repoOr404(id);
