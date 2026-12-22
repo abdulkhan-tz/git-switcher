@@ -200,7 +200,12 @@ describe('promotions API', () => {
     expect(started.body.started[0].steps.map((s: any) => `${s.from}→${s.to}`)).toEqual(['develop→qa']);
 
     expect((await call('PUT', `/api/repos/${repo.id}/keep-in-sync`, { on: 'yes' })).status).toBe(400);
+    github.merge(1);
+    await call('POST', '/api/promotions/tick');
+    github.branches.get('develop')!.push('c'); // new work lands on develop after the first PR merged
     expect((await call('PUT', `/api/repos/${repo.id}/keep-in-sync`, { on: true })).body.pipeline.keepInSync).toBe(true);
+    // Switching on opened the PR for the waiting step straight away.
+    expect(github.prs.map((p) => `${p.head}→${p.base} ${p.state}`)).toEqual(['develop→qa MERGED', 'develop→qa OPEN']);
     expect((await call('GET', '/api/promotions/matrix')).body.rows[0].keepInSync).toBe(true);
     expect((await call('PUT', `/api/repos/${repo.id}/keep-in-sync`, { on: false })).body.pipeline.keepInSync).toBeUndefined();
 

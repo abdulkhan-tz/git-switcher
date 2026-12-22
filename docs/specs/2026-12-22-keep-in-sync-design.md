@@ -1,6 +1,7 @@
 # Keep in sync — Design Spec
 
 - **Date:** 2026-12-22
+- **Version:** 1.1 (2026-12-22: sync at once on switch-on; one PR per waiting step)
 - **Status:** Approved (the user handed over the open choice: "take your call")
 - **Branch:** `feature/keep-in-sync` off `main`
 - **Builds on:** `2026-12-22-promotions-grid-design.md`
@@ -21,8 +22,12 @@ tidy is not calling GitHub when it is not wanted.
   a manual Sync click. A two-stage pipeline therefore never auto-syncs.
 - **It never merges.** A human merges each PR, unless the step already has auto-merge set in the
   repo's pipeline (existing setting, unchanged).
-- One step at a time per repo, earliest first (the existing one-running-promotion rule). The next
-  step is picked up on a later pass, after the first PR is merged.
+- **Switching a row on syncs it at once** (v1.1): the PRs are opened before the switch returns,
+  not on the next 5-minute pass.
+- **Every waiting step gets its own PR at the same time** (v1.1), e.g. dev→qa and qa→stage
+  together. For this, a repo may have several running promotions as long as they share no step;
+  starting one for a step that is already in a running promotion is still refused. On the grid a
+  cell is "busy" only when its own step is queued inside a running promotion.
 - If a promotion for that step is stopped, failed or aborted, tidy does not open another one: it
   is waiting on a human. Resume or delete it in Activity to let auto-sync continue.
 - **Pause for everything:** the existing "Check promotions" switch. While it is off tidy makes no

@@ -30,12 +30,20 @@ describe('buildGrid', () => {
     expect(g.syncable[0]).toEqual([]);
   });
 
-  it('a running promotion shows its open PR and blocks other syncs for that repo only', () => {
-    const rows = [row('api', [step('dev', 'qa', 12), step('qa', 'stage', 4), step('stage', 'prod', 0)]), row('web', [step('dev', 'qa', 1), step('qa', 'stage', 0), step('stage', 'prod', 0)])];
-    const g = buildGrid(rows, [promo('api', [{ status: 'open', pr: { number: 48, url: 'u' } }])], []);
-    expect(kinds(g, 'api')).toEqual(['pr', 'busy', 'synced', 'end']);
+  it('a running promotion shows its open PR; its queued steps are busy; other steps and repos stay syncable', () => {
+    const rows = [row('api', [step('dev', 'qa', 12), step('qa', 'stage', 4), step('stage', 'prod', 3)]), row('web', [step('dev', 'qa', 1), step('qa', 'stage', 0), step('stage', 'prod', 0)])];
+    const chain = promo('api', [{ status: 'open', pr: { number: 48, url: 'u' } }, { from: 'qa', to: 'stage' }]);
+    const g = buildGrid(rows, [chain], []);
+    expect(kinds(g, 'api')).toEqual(['pr', 'busy', 'syncable', 'end']);
     expect(g.rows[0]!.cells[0]!.pr).toEqual({ number: 48, url: 'u' });
-    expect(g.syncable).toEqual([['web'], [], [], []]);
+    expect(g.syncable).toEqual([['web'], [], ['api'], []]);
+  });
+
+  it('two single-step promotions of one repo each show their own PR', () => {
+    const rows = [row('api', [step('dev', 'qa', 12), step('qa', 'stage', 4), step('stage', 'prod', 0)])];
+    const a = promo('api', [{ status: 'open', pr: { number: 1, url: 'a' } }]);
+    const b = { ...promo('api', [{ from: 'qa', to: 'stage', status: 'open', pr: { number: 2, url: 'b' } }]), id: 'p2' };
+    expect(buildGrid(rows, [a, b], []).rows[0]!.cells.map((c) => c.pr?.number)).toEqual([1, 2, undefined, undefined]);
   });
 
   it('a stopped or finished promotion blocks nothing', () => {

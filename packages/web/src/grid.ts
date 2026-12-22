@@ -3,8 +3,8 @@ import type { Group, MatrixRow, Promotion } from '@tidy/core';
 /**
  * What one grid cell shows. The cell in stage column S describes the step S → next stage:
  * blank (no such step), loading (not compared yet), synced (nothing waiting), syncable (commits
- * waiting, Sync allowed), pr (its PR is open in a running promotion), busy (commits waiting but
- * the repo is promoting another step), error (comparison failed).
+ * waiting, Sync allowed), pr (its PR is open in a running promotion), busy (commits waiting, and
+ * the step is queued in a running promotion behind an earlier one), error (comparison failed).
  */
 export type CellKind = 'blank' | 'loading' | 'synced' | 'syncable' | 'pr' | 'busy' | 'error' | 'end';
 
@@ -70,12 +70,12 @@ export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Gr
   const prefix = sharedPrefix([...stages, ...ends]);
   const short = (s: string) => s.slice(prefix.length);
   const columns: Column[] = [...stages.map((stage) => ({ stage, label: short(stage) })), { stage: null, label: ends.map(short).join(' / ') }];
-  const running = new Map(promotions.filter((p) => p.status === 'running').map((p) => [p.repoId, p]));
+  const running = promotions.filter((p) => p.status === 'running');
   // Smallest group first: "civi" says more about a repo than "civi-all".
   const bySize = [...groups].sort((a, b) => a.repoIds.length - b.repoIds.length || a.name.localeCompare(b.name));
 
   const gridRows = rows.map((r): GridRow => {
-    const active = running.get(r.repoId);
+    const mine = running.filter((p) => p.repoId === r.repoId);
     const cells = columns.map(({ stage }): Cell => {
       if (stage === null) return { kind: 'end', label: ends.length > 1 ? short(r.stages[r.stages.length - 1]!) : undefined };
       const step = r.steps.find((s) => s.from === stage);
@@ -84,10 +84,12 @@ export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Gr
       if (step.error) return { kind: 'error', to, error: step.error };
       if (step.ahead === null) return { kind: 'loading', to };
       const behind = step.behind ?? 0;
-      const open = active?.steps.find((s) => s.from === step.from && s.to === to && s.status === 'open' && s.pr);
+      // This step inside a running promotion: its PR is open, or it is queued behind an earlier step.
+      const inFlight = mine.flatMap((p) => p.steps).filter((s) => s.from === step.from && s.to === to && s.status !== 'merged' && s.status !== 'skipped');
+      const open = inFlight.find((s) => s.status === 'open' && s.pr);
       if (open) return { kind: 'pr', to, ahead: step.ahead, behind, pr: open.pr };
       if (step.ahead === 0) return { kind: 'synced', to, ahead: 0, behind };
-      return { kind: active ? 'busy' : 'syncable', to, ahead: step.ahead, behind };
+      return { kind: inFlight.length ? 'busy' : 'syncable', to, ahead: step.ahead, behind };
     });
     const type = bySize.find((g) => g.repoIds.includes(r.repoId))?.name ?? '';
     return { repoId: r.repoId, repoName: r.repoName, type, keepInSync: r.keepInSync, cells };

@@ -48,7 +48,7 @@ function GridCell({ cell, stage, repoName, busy, onSync }: { cell: Cell; stage: 
             </button>
           )}
           {cell.kind === 'busy' && (
-            <button className="small" disabled title="This repo is already promoting another step">
+            <button className="small" disabled title="Queued: a running promotion opens this PR once its earlier step is merged">
               Sync
             </button>
           )}
@@ -67,7 +67,7 @@ export function PromotionGrid({ grid, busy, onSync, onSyncAll, onKeepInSync }: P
           <tr>
             <th scope="col">Type</th>
             <th scope="col">Repo</th>
-            <th scope="col" title="Tidy opens the PR by itself whenever commits are waiting, for every step except the last. You still merge.">
+            <th scope="col" title="Tidy opens a PR for every step with commits waiting, except the last one, as soon as you switch this on and whenever new commits arrive. You still merge.">
               Keep in sync
             </th>
             {grid.columns.map((col, i) => (
