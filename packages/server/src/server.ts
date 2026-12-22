@@ -173,11 +173,13 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
         const b = await readBody(req);
         if (!Array.isArray(b.repoIds) || b.repoIds.length === 0) throw new HttpError(400, 'repoIds must be a non-empty array');
         const from = optStr(b.from)?.trim() || undefined;
+        if ('single' in b && typeof b.single !== 'boolean') throw new HttpError(400, 'single must be true or false');
+        const single = b.single === true;
         const started = [];
         const errors: { repo: string; error: string }[] = [];
         for (const ref of b.repoIds.map(String)) {
           try {
-            started.push(await worker.startPromotion(ref, { from }));
+            started.push(await worker.startPromotion(ref, { from, single }));
           } catch (e) {
             if (!(e instanceof PromotionError)) throw e;
             errors.push({ repo: registry.find(ref)?.name ?? ref, error: e.message });
@@ -185,6 +187,8 @@ export async function startServer(opts: ServerOptions = {}): Promise<RunningServ
         }
         return json(res, started.length ? 201 : 400, { started, errors });
       }
+      if (id === 'matrix' && !sub && method === 'GET') return json(res, 200, worker.matrixSnapshot());
+      if (id === 'matrix' && sub === 'refresh' && method === 'POST') return json(res, 200, await worker.refreshMatrix());
       if (id === 'tick' && method === 'POST') return await worker.checkNow(), json(res, 200, worker.status());
       if (id && !sub && method === 'DELETE') return json(res, 200, worker.deletePromotion(id));
       if (id && sub === 'stop' && method === 'POST') return json(res, 200, worker.stopPromotion(id));
