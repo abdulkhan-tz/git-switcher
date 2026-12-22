@@ -36,6 +36,8 @@ export interface GridRow {
   type: string;
   /** Tidy opens this repo's PRs on its own. */
   keepInSync: boolean;
+  /** The repo's pull requests page on GitHub. */
+  pullsUrl?: string;
   cells: Cell[];
 }
 
@@ -94,7 +96,7 @@ export function buildGrid(rows: MatrixRow[], promotions: Promotion[], groups: Gr
       return { kind: inFlight.length ? 'busy' : 'syncable', to, ahead: step.ahead, behind };
     });
     const type = bySize.find((g) => g.repoIds.includes(r.repoId))?.name ?? '';
-    return { repoId: r.repoId, repoName: r.repoName, type, keepInSync: r.keepInSync, cells };
+    return { repoId: r.repoId, repoName: r.repoName, type, keepInSync: r.keepInSync, pullsUrl: r.url ? `${r.url}/pulls` : undefined, cells };
   });
 
   // Ungrouped repos last, otherwise by type then name.

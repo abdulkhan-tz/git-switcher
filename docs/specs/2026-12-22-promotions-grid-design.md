@@ -61,6 +61,8 @@ commit downstream, so a visible marker was noise.
 
 - **Type** = the repo's smallest group (so `civi`, not `civi-all`); blank when ungrouped. Rows sort
   by Type, then repo name.
+- **Repo** names link to that repo's pull requests page on GitHub (`…/owner/repo/pulls`, new tab).
+  The address comes from the local git remote, not from GitHub, with any embedded credentials dropped.
 - **Columns** = every stage something is promoted out of, in pipeline order (the longest pipeline
   sets the order; others follow in first-seen order), then one **end column** for the last stages.
   Nothing is promoted out of a last stage, so `prod-eks` and `production` share that column; when

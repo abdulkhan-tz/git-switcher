@@ -297,14 +297,16 @@ export class PromotionWorker {
   }
 
   /** The grid's current numbers, at once; a stale snapshot starts a refresh in the background. */
-  matrixSnapshot(): MatrixSnapshot {
+  async matrixSnapshot(): Promise<MatrixSnapshot> {
     if (!this.paused && this.matrix.isStale()) void this.matrix.refresh();
+    await this.matrix.loadUrls();
     return this.matrix.snapshot();
   }
 
   /** Re-compares every step now. */
   async refreshMatrix(): Promise<MatrixSnapshot> {
     if (this.paused) throw new PromotionError('GitHub checks are off; switch them on to compare environments');
+    await this.matrix.loadUrls();
     return this.matrix.refresh();
   }
 

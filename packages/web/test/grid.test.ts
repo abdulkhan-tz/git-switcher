@@ -94,6 +94,11 @@ describe('buildGrid', () => {
     expect(g.syncable).toEqual([['api'], [], [], []]);
   });
 
+  it('links a repo to its pull requests page when its GitHub page is known', () => {
+    expect(buildGrid([{ ...api, url: 'https://github.com/acme/api' }], [], []).rows[0]!.pullsUrl).toBe('https://github.com/acme/api/pulls');
+    expect(buildGrid([api], [], []).rows[0]!.pullsUrl).toBeUndefined();
+  });
+
   it('no rows: no columns', () => {
     expect(buildGrid([], [], [])).toEqual({ columns: [], rows: [], syncable: [] });
   });
